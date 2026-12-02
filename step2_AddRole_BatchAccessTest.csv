@@ -1,0 +1,2 @@
+operation,roles,identityName
+AddRole,REPLACE_WITH_TEST_ROLE,zztest.user01
