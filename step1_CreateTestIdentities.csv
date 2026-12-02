@@ -1,4 +1,0 @@
-operation,name,email,department,location
-CreateIdentity,zztest.user01,zztest.user01@example.com,IT,Austin
-CreateIdentity,zztest.user02,zztest.user02@example.com,IT,Austin
-CreateIdentity,zztest.user03,zztest.user03@example.com,IT,Austin
