@@ -1,0 +1,126 @@
+<!-- =====================================================================
+         REPLACEMENT for the "Update Approval Scheme" step
+         in AIG-Workflow-Fulfillment-LCMProvisioning
+
+         Changes:
+           1. FIX: only strip non-WiFi requests when an admin WiFi request was
+              really found (flag wifiAdminRequest), instead of whenever
+              approvalScheme == "none" (which wipes batch requests).
+           2. Null checks for launcher identity and account request list.
+           3. Custom-object debug logging (same pattern as Socotra):
+              Debug page -> Custom -> WorkflowDebugLog_LCMProv_<identityName>
+
+         Note: the Source is wrapped in CDATA, so plain && and < > are fine here.
+         ===================================================================== -->
+    <Step name="Update Approval Scheme">
+      <Script>
+        <Source><![CDATA[
+import sailpoint.object.Identity;
+import sailpoint.object.Capability;
+import sailpoint.object.Custom;
+import sailpoint.object.ProvisioningPlan;
+import sailpoint.object.ProvisioningPlan.AccountRequest;
+import org.apache.log4j.Logger;
+import java.util.*;
+
+// ================= CUSTOM DEBUG LOG (view on Debug page) =================
+Logger wfLogger = Logger.getLogger("com.aig.iam.workflows.lcmprovisioning");
+String debugLogName = "WorkflowDebugLog_LCMProv_" + identityName;
+
+void wfLog(String msg) {
+    try {
+        Custom c = context.getObjectByName(Custom.class, debugLogName);
+        if (c == null) {
+            c = new Custom();
+            c.setName(debugLogName);
+        }
+        List entries = (List) c.get("entries");
+        if (entries == null) {
+            entries = new ArrayList();
+        }
+        entries.add(new Date() + " | Update Approval Scheme | " + msg);
+
+        // keep only the last 200 lines so the object doesn't grow forever
+        if (entries.size() > 200) {
+            entries = new ArrayList(entries.subList(entries.size() - 200, entries.size()));
+        }
+        c.put("entries", entries);
+        c.put("lastUpdated", new Date().toString());
+        context.saveObject(c);
+        context.commitTransaction();
+    } catch (Exception ex) {
+        wfLogger.error("wfLog failed: " + ex.getMessage());
+    }
+}
+// =========================================================================
+
+wfLog("------------- step started -------------");
+wfLog("identityName=" + identityName + " | launcher=" + launcher + " | flow=" + flow + " | source=" + source);
+wfLog("batchRequestItemId=" + batchRequestItemId);
+wfLog("INCOMING approvalScheme=" + approvalScheme + " | notificationScheme=" + notificationScheme);
+try {
+    wfLog("INCOMING plan=" + ((plan != null) ? plan.toXml() : "null"));
+} catch (Exception ex) {
+    wfLog("could not print plan: " + ex.getMessage());
+}
+
+// ---- Part A: does the requester have the AD admin capability? ----
+boolean hasADAdminCapability = false;
+Identity launcherIdentity = context.getObjectByName(Identity.class, launcher);
+if (launcherIdentity != null && launcherIdentity.getCapabilities() != null) {
+    for (Capability capability : launcherIdentity.getCapabilities()) {
+        if ("AIG-AD-Administrator".equals(capability.getName())) {
+            hasADAdminCapability = true;
+        }
+    }
+} else {
+    wfLog("launcher identity not found or has no capabilities: " + launcher);
+}
+wfLog("hasADAdminCapability=" + hasADAdminCapability);
+
+// ---- Part B: look at each requested item ----
+boolean wifiAdminRequest = false;                 // NEW: true only if a real admin WiFi request is found
+List accRequestsToRemove = new ArrayList();
+List accRequests = (plan != null) ? plan.getAccountRequests() : null;
+if (accRequests == null) {
+    accRequests = new ArrayList();
+}
+wfLog("number of account requests in plan=" + accRequests.size());
+
+for (AccountRequest accRequest : accRequests) {
+    Object displayableName = accRequest.getArgument("displayableName");
+    wfLog("item: application=" + accRequest.getApplicationName()
+          + " | operation=" + accRequest.getOperation()
+          + " | displayableName=" + displayableName);
+
+    if ("WiFi".equalsIgnoreCase((displayableName != null) ? displayableName.toString() : "")
+            && hasADAdminCapability) {
+        wifiAdminRequest = true;                  // NEW
+        wfcontext.setVariable("approvalScheme", "none");
+        wfcontext.setVariable("notificationScheme", "none");
+        approvalScheme = "none";
+        notificationScheme = "none";
+        wfLog("  -> admin WiFi request: approvals and notifications turned off");
+    } else {
+        accRequestsToRemove.add(accRequest);
+    }
+}
+
+// ---- Part C: only strip other items if an admin WiFi request was really found ----
+if (wifiAdminRequest) {                           // CHANGED: was approvalScheme.equals("none")
+    for (AccountRequest accRequestToRemove : accRequestsToRemove) {
+        plan.remove(accRequestToRemove);
+    }
+    wfLog("admin WiFi request: removed " + accRequestsToRemove.size() + " non-WiFi item(s) from the plan");
+} else {
+    wfLog("no admin WiFi request: plan left unchanged");
+}
+
+int remaining = (plan != null && plan.getAccountRequests() != null) ? plan.getAccountRequests().size() : 0;
+wfLog("FINAL approvalScheme=" + approvalScheme + " | wifiAdminRequest=" + wifiAdminRequest
+      + " | items left in plan=" + remaining);
+wfLog("------------- step finished -------------");
+        ]]></Source>
+      </Script>
+      <Transition to="Initialize"/>
+    </Step>
