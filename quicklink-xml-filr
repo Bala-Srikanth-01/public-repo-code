@@ -1,3 +1,0 @@
-Socotra only gives us the user’s email (in userName). There’s no EID, so the EID checks in the standard correlation rule don’t apply. I mapped userName into AIGEMAIL to use the rule’s email check, but accounts are still being ignored, including mine, even though the username and my identity email match (bala.srikanth@aig.com). The standard rule has extra conditions (identity must be “correlated”, only one identity per email), so it’s hard to predict for this app.
-
-I’d suggest we use the simple username = email correlation on the Correlation tab. It’s the same matching, has no custom code, and already worked fine in dev and QA. OK to go ahead with that?
